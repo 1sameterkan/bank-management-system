@@ -1,10 +1,14 @@
 package com.samet.bankmanagement.entity;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
@@ -28,6 +32,15 @@ public class Customer {
 	@Email(message = "Geçerli bir e-posta adresi giriniz!")		// Kontrol
 	@Column(nullable = false, unique = true)
 	private String email;
+	
+
+/*
+List<Account>: Bir müşterinin birden fazla hesabı olabilir.
+new ArrayList<>(): Yeni müşteri oluşturulduğunda hesap listesi boş başlar.
+mappedBy = "customer": İlişkinin sahibi Account sınıfındaki customer alanıdır. 
+*/
+	@OneToMany(mappedBy = "customer")
+	private List<Account> accounts = new ArrayList<Account>();
 	
 	
 	public Customer() {
@@ -61,6 +74,23 @@ public class Customer {
 	public void setEmail(String email) {
 		this.email = email;
 	}
+	
+/*	
+Bir hesap oluştururken yalnızca account.setCustomer(customer) dersek, veritabanı ilişkisi kurulabilir. 
+Ancak customer.getAccounts() listesinin de güncel kalmasını istiyorsak iki tarafı birlikte güncellemeliyiz.
+*/	
+	public void addAccount(Account account) {
+		accounts.add(account);
+		account.setCustomer(this);	// this, Java'da o anda üzerinde işlem yaptığımız nesnenin kendisidir.
+	}
+	
+	public void removeAccount(Account account) {
+		accounts.remove(account);
+		account.setCustomer(null);
+	}
+	
+	
+	
 	
 	
 }

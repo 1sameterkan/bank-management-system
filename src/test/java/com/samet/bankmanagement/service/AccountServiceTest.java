@@ -1,0 +1,225 @@
+package com.samet.bankmanagement.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.samet.bankmanagement.entity.Account;
+import com.samet.bankmanagement.entity.AccountStatus;
+import com.samet.bankmanagement.entity.Customer;
+import com.samet.bankmanagement.exception.BusinessRuleException;
+import com.samet.bankmanagement.exception.ResourceNotFoundException;
+import com.samet.bankmanagement.repository.AccountRepository;
+import com.samet.bankmanagement.repository.CustomerRepository;
+
+@ExtendWith(MockitoExtension.class)	  // JUnit ile Mockito'nun birlikte çalışmasını sağlar.
+public class AccountServiceTest {
+	
+	@Mock	// Repository'nin gerçek veritabanına bağlanmayan taklit nesnesini oluşturur.
+	private AccountRepository accountRepository;
+	
+	@Mock
+	private CustomerRepository customerRepository;
+	
+	@InjectMocks	// Oluşturulan Mock nesnelerini test edeceğimiz Service sınıfına enjekte eder.
+	private AccountService accountService;
+
+// Test-1 : Başarılı İşlem Senaryosu(Happy Path)
+	@Test
+	void shouldCreateAccountSuccesfully() {
+	    // ARRANGE - Test için gerekli verileri hazırlıyoruz.
+		Customer customer = new Customer();
+		customer.setId(3L);
+		
+		Account account = new Account();
+		account.setCurrency("TRY");
+		
+		when(customerRepository.findById(3L)).thenReturn(Optional.of(customer));	// Eğer Service, ID değeri 3 olan müşteriyi ararsa hazırladığımız müşteri nesnesini döndür.
+		
+		when(accountRepository.save(account)).thenReturn(account);	// Repository'nin kayıt işlemini taklit ediyoruz. save(account) çağrıldığında aynı hesap nesnesini döndürmesini sağlıyoruz.
+		
+	    // ACT - Test etmek istediğimiz gerçek metodu çalıştırıyoruz.
+		Account result = accountService.createAccount(3L, account);
+		
+	    // ASSERT - Sonucun beklediğimiz kurallara uygunluğunu kontrol ediyoruz.
+		assertEquals(BigDecimal.ZERO, result.getBalance());
+		assertEquals(AccountStatus.ACTIVE, result.getStatus());
+		assertNotNull(result.getAccountNumber());
+		assertEquals(customer, result.getCustomer());
+		assertEquals("TRY", result.getCurrency());
+		
+		verify(accountRepository).save(account);
+	}
+	
+// Test-2 : Başarısız İşlem Senaryosu(Negative Path)
+// Veritabanında bulunmayan bir müşteri için banka hesabı oluşturulmasını engellediğimizi doğrulamak.
+	@Test
+	void shouldThrowExceptionWhenCustomerNotFound() {
+		
+	    // ARRANGE - Test verilerini hazırlıyoruz.
+		Account account = new Account();
+		account.setCurrency("TRY");
+		
+		// Repository'ye, 9999 ID'li müşteri arandığında boş sonuç döndürmesini söylüyoruz. Yani müşterinin bulunmadığı durumu taklit ediyoruz.
+		when(customerRepository.findById(9999L)).thenReturn(Optional.empty());
+		
+	    // ACT & ASSERT - Beklenen hatanın fırlatıldığını kontrol ediyoruz.
+		ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,() -> accountService.createAccount(9999L, account));
+		 
+		// Hata mesajının doğruluğunu kontrol ediyoruz.
+		assertEquals("Müşteri bulunamadı!", exception.getMessage());
+		
+	    // Hesabın kaydedilmediğini doğruluyoruz.
+		verify(accountRepository, never()).save(any(Account.class));
+/*
+verify(): Bir metodun çağrılıp çağrılmadığını doğrular.
+never(): Metodun hiçbir zaman çağrılmamasını bekler.
+any(Account.class): Herhangi bir Account nesnesini temsil eder.	
+*/
+	}
+	
+// Repository belirli bir müşteriye ait iki hesap döndürdüğünde Service katmanının bu iki hesabı doğru şekilde döndürdüğünü doğrulamak.
+	@Test
+	void shouldGetAccountsByCustomerId() {
+		
+		Account account1 = new 	Account();
+		account1.setId(1L);
+		account1.setCurrency("TRY");
+		
+		Account account2 = new 	Account();
+		account2.setId(2L);
+		account2.setCurrency("USD");
+		
+		List<Account> accounts = List.of(account1, account2);
+		
+		when(accountRepository.findByCustomer_Id(3L)).thenReturn(accounts); // Mockito'ya, 3 ID'li müşterinin hesapları sorgulandığında hazırladığımız listeyi döndürmesini söylüyoruz.
+		
+		List<Account> result = accountService.getAccountsByCustomerId(3L);	 
+		
+		assertEquals(2, result.size());
+		assertEquals(accounts, result);
+		
+		verify(accountRepository).findByCustomer_Id(3L);
+	}
+	
+// Repository, verilen ID'ye sahip hesabı bulduğunda Service katmanının doğru hesabı döndürdüğünü doğrulamak.
+	@Test
+	void shouldGetAccountById() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setCurrency("TRY");
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		Account result = accountService.getAccountById(1L);
+		
+		assertEquals(account, result);
+		
+		verify(accountRepository).findById(1L);
+	}
+
+// Kullanıcı var olmayan bir hesabı sorguladığında AccountService sınıfının ResourceNotFoundException fırlattığını doğrulamak.
+	@Test
+	void shouldThrowExceptionWhenAccountNotFound() {
+		
+		when(accountRepository.findById(999L)).thenReturn(Optional.empty()); // Hesabın bulunamadığı durum
+		
+		ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> accountService.getAccountById(999L));
+		
+		assertEquals("Hesap bulunamadı!", ex.getMessage());
+		
+		verify(accountRepository).findById(999L);
+	}
+
+// Aktif ve bakiyesi sıfır olan bir hesabın başarıyla kapatıldığını ve güncellenen hesabın kaydedilmek üzere Repository'ye gönderildiğini doğrulamak.
+	@Test
+	void shouldCloseAccountSuccessfully() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("0.00"));
+		
+// "AccountRepository içerisindeki findById metodu 1L parametresiyle çağrılırsa, benim hazırladığım account nesnesini döndür."		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		when(accountRepository.save(account)).thenReturn(account);
+		
+		Account result = accountService.closeAccount(1L);
+		
+		assertEquals(AccountStatus.CLOSED, result.getStatus());	  // Hesabın kapatıldığını doğruluyoruz.
+		assertEquals(new BigDecimal("0.00"), result.getBalance());    // Bakiyenin değişmediğini doğruluyoruz.
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).save(account);
+	}
+
+// Zaten CLOSED durumunda olan bir hesabı tekrar kapatmaya çalıştığımızda, Service katmanının işlemi reddettiğini doğrulamak.
+	@Test
+	void shouldThrowExceptionWhenAccountAlreadyClosed() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.CLOSED);
+		account.setBalance(BigDecimal.ZERO);
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.closeAccount(1L));
+		
+		assertEquals("Yalnızca aktif hesaplar kapatılabilir!", ex.getMessage());
+		assertEquals(AccountStatus.CLOSED, account.getStatus());
+		
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+
+// Zaten BLOCKED durumunda olan bir hesabı tekrar kapatmaya çalıştığımızda, Service katmanının işlemi reddettiğini doğrulamak.
+	@Test
+	void shouldThrowExceptionWhenAccountBlocked() {
+		// Bloke edilmiş bir hesap oluşturuyoruz.
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.BLOCKED);
+		account.setBalance(BigDecimal.ZERO);
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.closeAccount(1L));
+
+		assertEquals("Yalnızca aktif hesaplar kapatılabilir!", ex.getMessage());
+		assertEquals(AccountStatus.BLOCKED, account.getStatus());
+
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Hesap aktif olsa bile içerisinde para bulunuyorsa kapatma işleminin reddedildiğini doğrulamak.
+	@Test
+	void shouldThrowExceptionWhenAccountBalanceIsNotZero() {
+		// Bakiyesi sıfır olmayan aktif bir hesap oluşturuyoruz.
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("500.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.closeAccount(1L));
+		
+		assertEquals("Bakiyesi sıfır olmayan hesaplar kapatılamaz!", ex.getMessage());
+		assertEquals(AccountStatus.ACTIVE, account.getStatus());
+		assertEquals(new BigDecimal("500.00"), account.getBalance());
+		
+		verify(accountRepository, never()).save(any(Account.class));		
+	}
+	
+	
+}
