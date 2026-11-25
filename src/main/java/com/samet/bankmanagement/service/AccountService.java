@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.samet.bankmanagement.entity.Account;
 import com.samet.bankmanagement.entity.AccountStatus;
@@ -80,6 +81,37 @@ public class AccountService {
 		account.setStatus(AccountStatus.CLOSED);
 		
 	    // Güncellenen hesabı veritabanına kaydeder.
+		return accountRepository.save(account);
+	}
+	
+// Aktif bir hesaba geçerli tutarda para yatırılmasını sağlar.
+	@Transactional
+	public Account deposit(Long id, BigDecimal amount) {
+		
+		Account account = getAccountById(id);  // Para yatırılacak hesabı bul
+		
+		if(account.getStatus() != AccountStatus.ACTIVE) {	// Hesap AKTİF mi?
+			throw new BusinessRuleException("Yalnızca aktif hesaplara para yatırılabilir!");
+		}
+// Önce null kontrolü yapılır. Böylece null bir nesne üzerinden
+//compareTo() çağrılarak NullPointerException oluşması engellenir.		
+		if(amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {    // Yatırılacak tutar geçerli mi?
+	        throw new BusinessRuleException("Tutar sıfırdan büyük olmalıdır!");
+		}
+
+// Eğer amount, belirlediğimiz maksimum değerden büyükse compareTo() sonucu 1 olur. 1 > 0 koşulu doğru olduğu için Exception fırlatılır.
+		if(amount.scale() > 2 || amount.compareTo(new BigDecimal("99999999999999999.99")) > 0) {	// Tutarın basamaklarını kontrol eder.
+	        throw new BusinessRuleException("Geçersiz para tutarı!");
+		}
+		
+		BigDecimal newBalance = account.getBalance().add(amount);  // Yeni hesap bakiyesini hesaplar. --> Mevcut + Tutar = Yeni Bakiye
+		
+		if(newBalance.compareTo(new BigDecimal("99999999999999999.99")) > 0) {   // Yeni bakiyenin veritabanı sınırını aşmasını engeller.
+	        throw new BusinessRuleException("Hesap bakiye sınırı aşılamaz!"); 
+		}
+		
+		account.setBalance(newBalance);
+		
 		return accountRepository.save(account);
 	}
 	

@@ -221,5 +221,211 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository, never()).save(any(Account.class));		
 	}
 	
+// Aktif bir hesaba para yatırıldığında bakiyenin doğru şekilde güncellendiğini ve hesabın Repository'ye gönderildiğini test ediyoruz.
+	@Test
+	void shouldDepositSuccessfully() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+		
+	    // Repository'nin hesabı bulma işlemini taklit ediyoruz.
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+	    // Repository'nin hesabı kaydetme işlemini taklit ediyoruz.
+		when(accountRepository.save(account)).thenReturn(account);
+		
+		// Gerçek para yatırma metodumuzu çalıştırıyoruz.
+		Account result = accountService.deposit(1L, new BigDecimal("500.00"));
+		
+		// Yeni bakiyenin doğru olduğunu kontrol ediyoruz.
+		assertEquals(new BigDecimal("1500.00"), result.getBalance());
+		
+		// Hesabın durumunun değişmediğini doğruluyoruz.
+		assertEquals(AccountStatus.ACTIVE, result.getStatus());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).save(account);
+	}
+	
+// Sistemde bulunmayan banka hesabına para yatırılmaya çalışıldığında işlemin reddedildiğini ve 
+// Repository katmanında herhangi bir kayıt işleminin yapılmadığını doğrulamak istiyoruz.
+	@Test
+	void shouldThrowExceptionWhenDepositAccountNotFound() {
+
+		// Hesabın veritabanında bulunmadığı durumu taklit ediyoruz.
+		when(accountRepository.findById(999L)).thenReturn(Optional.empty());
+		
+		// Beklenen exception'ın fırlatıldığını doğruluyoruz.
+		ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> accountService.deposit(999L, new BigDecimal("500.00")));
+		// assertThrows(): Çalıştırılan metodun beklenen türde Exception fırlattığını doğrular.
+		
+	    // Hata mesajının doğruluğunu kontrol ediyoruz.
+		assertEquals("Hesap bulunamadı!", ex.getMessage());
+		
+		verify(accountRepository).findById(999L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+
+// Kapalı bir hesaba para yatırılmasının engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenDepositAccountClosed() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.CLOSED);
+		account.setBalance(BigDecimal.ZERO);
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, new BigDecimal("500.00")));
+		
+		assertEquals("Yalnızca aktif hesaplara para yatırılabilir!", ex.getMessage());
+		assertEquals(AccountStatus.CLOSED, account.getStatus());
+		assertEquals(BigDecimal.ZERO, account.getBalance());
+		
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Bloke edilmiş bir hesaba para yatırılmasının engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenDepositAccountBlocked() {
+		Account account = new Account();
+		account.setId(1L);
+	    account.setStatus(AccountStatus.BLOCKED);
+	    account.setBalance(new BigDecimal("1000.00"));
+	    
+	    when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+	    
+	    BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, new BigDecimal("500.00")));
+	    
+	    assertEquals("Yalnızca aktif hesaplara para yatırılabilir!", ex.getMessage());
+	    assertEquals(AccountStatus.BLOCKED, account.getStatus());
+	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
+	    
+	    verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Negatif tutarda para yatırılmasının engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenDepositAmountIsNegative() {
+		Account account = new Account();
+	    account.setId(1L);
+	    account.setStatus(AccountStatus.ACTIVE);
+	    account.setBalance(new BigDecimal("1000.00"));
+	    
+	    when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+	    
+	    BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, new BigDecimal("-500.00")));
+	    
+	    assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
+	    
+	    verify(accountRepository, never()).save(any(Account.class));
+	}
+
+// Sıfır tutarda para yatırılmasının engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenDepositAmountIsZero() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		// tutar 0 girilirse belirlediğimiz hata mesajını fırlat.
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, BigDecimal.ZERO));	
+		
+		assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository, never()).save(any(Account.class));	
+	}
+																		   // .class sınıfın tür bilgisini verir, new ise o sınıftan yeni bir nesne oluşturur.
+// Null tutarda para yatırılmasının engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenDepositAmountIsNull() {
+		Account account = new Account();
+		account.setId(1L);
+	    account.setStatus(AccountStatus.ACTIVE);
+	    account.setBalance(new BigDecimal("1000.00"));
+	    
+	    when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+	    
+	    BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, null));
+	    
+	    assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
+	    
+	    verify(accountRepository, never()).save(any(Account.class));	// // Account.class: Account sınıfının tür bilgisini Mockito'ya iletir.
+	}
+	
+// İkiden fazla ondalık basamak içeren tutarların reddedildiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenDepositAmountHasInvalidScale() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, new BigDecimal("500.125")));
+		
+		assertEquals("Geçersiz para tutarı!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository, never()).save(any(Account.class));	
+	}
+	
+// Maksimum para tutarını aşan işlemlerin reddedildiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenDepositAmountExceedsLimit() {
+		Account account = new Account();
+	    account.setId(1L);
+	    account.setStatus(AccountStatus.ACTIVE);
+	    account.setBalance(new BigDecimal("1000.00"));
+
+	    when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+	    
+	    BigDecimal amount = new BigDecimal("100000000000000000.00");
+
+	    BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, amount));
+	
+	    assertEquals("Geçersiz para tutarı!", ex.getMessage());
+	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
+
+	    verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Para yatırma sonucunda maksimum hesap bakiyesinin aşılmasını engeller.
+	@Test
+	void shouldThrowExceptionWhenDepositBalanceExceedsLimit() {
+		Account account = new Account();
+	    account.setId(1L);
+	    account.setStatus(AccountStatus.ACTIVE);
+	    account.setBalance(new BigDecimal("99999999999999999.99"));
+
+	    when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+	    
+	    BigDecimal amount = new BigDecimal("1.00");
+
+	    BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.deposit(1L, amount));
+	
+	    assertEquals("Hesap bakiye sınırı aşılamaz!", ex.getMessage());
+	    assertEquals(new BigDecimal("99999999999999999.99"), account.getBalance());
+
+	    verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
 	
 }
