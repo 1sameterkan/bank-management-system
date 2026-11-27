@@ -15,6 +15,13 @@ import com.samet.bankmanagement.exception.ResourceNotFoundException;
 import com.samet.bankmanagement.repository.AccountRepository;
 import com.samet.bankmanagement.repository.CustomerRepository;
 
+/*
+Controller --> HTTP isteklerini karşılar
+Service    --> Hesap açma kurallarını uygular
+Repository --> Veritabanı işlemlerini yapar
+Entity     --> Hesap verisini temsil eder
+*/	
+
 @Service
 public class AccountService {
 
@@ -83,6 +90,25 @@ public class AccountService {
 	    // Güncellenen hesabı veritabanına kaydeder.
 		return accountRepository.save(account);
 	}
+
+//#################################################################################################
+// Finansal işlemlerde kullanılacak para tutarının
+// bankacılık kurallarına uygunluğunu kontrol eder.
+	private void validateAmount(BigDecimal amount) {
+		
+		// Önce null kontrolü yapılır. Böylece null bir nesne üzerinden
+		// compareTo() çağrılarak NullPointerException oluşması engellenir.
+		// Tutarın null, sıfır veya negatif olmasını engeller.
+	    if(amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+	        throw new BusinessRuleException("Tutar sıfırdan büyük olmalıdır!");
+	    }
+
+	    // Ondalık basamak sayısını ve maksimum tutarı kontrol eder.
+	    if(amount.scale() > 2 ||amount.compareTo(new BigDecimal("99999999999999999.99")) > 0) {
+	        throw new BusinessRuleException("Geçersiz para tutarı!");
+	    }
+	}
+//#################################################################################################
 	
 // Aktif bir hesaba geçerli tutarda para yatırılmasını sağlar.
 	@Transactional
@@ -93,16 +119,8 @@ public class AccountService {
 		if(account.getStatus() != AccountStatus.ACTIVE) {	// Hesap AKTİF mi?
 			throw new BusinessRuleException("Yalnızca aktif hesaplara para yatırılabilir!");
 		}
-// Önce null kontrolü yapılır. Böylece null bir nesne üzerinden
-//compareTo() çağrılarak NullPointerException oluşması engellenir.		
-		if(amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {    // Yatırılacak tutar geçerli mi?
-	        throw new BusinessRuleException("Tutar sıfırdan büyük olmalıdır!");
-		}
-
-// Eğer amount, belirlediğimiz maksimum değerden büyükse compareTo() sonucu 1 olur. 1 > 0 koşulu doğru olduğu için Exception fırlatılır.
-		if(amount.scale() > 2 || amount.compareTo(new BigDecimal("99999999999999999.99")) > 0) {	// Tutarın basamaklarını kontrol eder.
-	        throw new BusinessRuleException("Geçersiz para tutarı!");
-		}
+		
+		validateAmount(amount);
 		
 		BigDecimal newBalance = account.getBalance().add(amount);  // Yeni hesap bakiyesini hesaplar. --> Mevcut + Tutar = Yeni Bakiye
 		
@@ -114,12 +132,33 @@ public class AccountService {
 		
 		return accountRepository.save(account);
 	}
+
+// Aktif bir hesaptan geçerli tutarda para çekilmesini sağlar.
+	@Transactional
+	public Account withdraw(Long id, BigDecimal amount) {
+		
+		Account account = getAccountById(id);	// Para çekilecek hesabı buluyoruz.
+		
+		// Hesap aktif değilse hata mesajı fırlat.
+		if(account.getStatus() != AccountStatus.ACTIVE) {	
+			throw new BusinessRuleException("Yalnızca aktif hesaplardan para çekilebilir!");
+		}
+		
+		validateAmount(amount);
+		
+		// Hesapta çekilmek istenen tutar kadar para olup olmadığını kontrol ediyoruz
+		if(account.getBalance().compareTo(amount) < 0) {			// Bakiye > tutar --> 1 Döndürür. 
+			throw new BusinessRuleException("Yetersiz bakiye!");	// Bakiye = tutar --> 0 Döndürür.
+		}															// Bakiye < tutar --> -1 Döndürür.
+		
+		BigDecimal newBalance = account.getBalance().subtract(amount);   // Mevcut bakiyeden çekilecek tutarı çıkarıyoruz.
+		
+		account.setBalance(newBalance);
+		
+		return accountRepository.save(account);
+	}
 	
 	
-/*
-Controller --> HTTP isteklerini karşılar
-Service    --> Hesap açma kurallarını uygular
-Repository --> Veritabanı işlemlerini yapar
-Entity     --> Hesap verisini temsil eder
-*/	
+	
+
 }

@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.samet.bankmanagement.dto.AccountResponse;
 import com.samet.bankmanagement.dto.CreateAccountRequest;
-import com.samet.bankmanagement.dto.DepositRequest;
+import com.samet.bankmanagement.dto.AmountRequest;
 import com.samet.bankmanagement.entity.Account;
 import com.samet.bankmanagement.service.AccountService;
 
@@ -96,7 +96,7 @@ return --> Oluşturulan hesabı HTTP yanıtı olarak döndürür.
 
 // Belirtilen hesaba para yatırma isteğini karşılar.
 	@PostMapping("/{id}/deposit")
-	public AccountResponse deposit(@PathVariable Long id, @Valid @RequestBody DepositRequest request) {
+	public AccountResponse deposit(@PathVariable Long id, @Valid @RequestBody AmountRequest request) {
 	    
 		// Para yatırma işlemini Service katmanına gönderiyoruz.
 		Account updateAccount = accountService.deposit(id, request.getAmount());
@@ -104,6 +104,37 @@ return --> Oluşturulan hesabı HTTP yanıtı olarak döndürür.
 		// Güncellenmiş Entity nesnesini Response DTO'ya dönüştürerek kullanıcıya gönderiyoruz.
 		return new AccountResponse(updateAccount);
 	}
+
+// Belirtilen hesaptan para çekme isteğini karşılar.
+	@PostMapping("/{id}/withdraw")
+	public AccountResponse withdraw(@PathVariable Long id, @Valid @RequestBody AmountRequest request) {
+		
+	    // Para çekme işlemini Service katmanına gönderiyoruz.
+		Account updateAccount = accountService.withdraw(id, request.getAmount());
+	    
+		// Güncellenen hesabı Response DTO olarak döndürüyoruz.
+		return new AccountResponse(updateAccount);
+	}
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
 	
 	
 	

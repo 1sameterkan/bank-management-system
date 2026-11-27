@@ -418,6 +418,224 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 	    verify(accountRepository, never()).save(any(Account.class));
 	}
 	
+// Aktif bir hesaptan başarılı şekilde para çekildiğini doğrular.
+	@Test
+	void shouldWithdrawSuccessfully() {
+	    Account account = new Account();
+	    account.setId(1L);
+	    account.setStatus(AccountStatus.ACTIVE);
+	    account.setBalance(new BigDecimal("1000.00"));
+
+	    when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+
+	    when(accountRepository.save(account)).thenReturn(account);
+
+	    Account result = accountService.withdraw(1L, new BigDecimal("400.00"));
+
+	    assertEquals(new BigDecimal("600.00"), result.getBalance());
+	    assertEquals(AccountStatus.ACTIVE, result.getStatus());
+
+	    verify(accountRepository).findById(1L);
+	    verify(accountRepository).save(account);
+	}
+	
+// Yetersiz bakiye durumunda para çekme işleminin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawBalanceIsInsufficient() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, new BigDecimal("1500.00")));
+		
+		assertEquals("Yetersiz bakiye!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Hesaptaki paranın tamamının başarıyla çekilebildiğini doğrular.
+	@Test
+	void shouldWithdrawEntireBalanceSuccessfully() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		when(accountRepository.save(account)).thenReturn(account);
+		
+		Account result = accountService.withdraw(1L, new BigDecimal("1000.00"));
+		
+		assertEquals(new BigDecimal("0.00"), result.getBalance());
+		assertEquals(AccountStatus.ACTIVE, result.getStatus());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).save(account);
+	}
+	
+// Var olmayan bir hesaptan para çekilmesini engellediğimizi doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAccountNotFound() {
+		
+// AccountRepository içerisindeki findById() metodu 999 ID'siyle çağrılırsa, hesap bulunamadığını ifade eden boş bir Optional döndür.		
+		when(accountRepository.findById(999L)).thenReturn(Optional.empty());
+		
+// Beklenen Exception türünü belirliyoruz. --> ResourceNotFoundException.class
+// Gerçek Service metodunu çalıştırıyoruz. --> () -> accountService.withdraw(...)
+// Yakalanan Exception nesnesini saklıyoruz. --> ResourceNotFoundException ex			
+		ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> accountService.withdraw(999L, new BigDecimal("1500.00")));
+		
+		assertEquals("Hesap bulunamadı!", ex.getMessage());
+		
+		verify(accountRepository).findById(999L);
+		verify(accountRepository, never()).save(any(Account.class));
+// when() davranışı hazırlar 
+// verify() gerçekleşen davranışı doğrular.
+	}
+	
+// Kapalı hesaptan para çekilmesinin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAccountClosed() {
+		
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.CLOSED);
+		account.setBalance(new BigDecimal("0.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, new BigDecimal("500.00")));
+		
+		assertEquals("Yalnızca aktif hesaplardan para çekilebilir!", ex.getMessage());
+		assertEquals(new BigDecimal("0.00"), account.getBalance());
+		assertEquals(AccountStatus.CLOSED, account.getStatus());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Bloke edilmiş bir hesaptan para çekilmesinin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAccountBlocked() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.BLOCKED);
+		account.setBalance(new BigDecimal("1000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, new BigDecimal("500.00")));
+		
+		assertEquals("Yalnızca aktif hesaplardan para çekilebilir!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		assertEquals(AccountStatus.BLOCKED, account.getStatus());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}	
+	
+// Negatif tutarda para çekilmesinin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAmountIsNegative() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, new BigDecimal("-500.00")));
+		
+		assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}	
+	
+// Sıfır tutarda para çekilmesinin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAmountIsZero() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, new BigDecimal("0.00")));
+		
+		assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}	
+	
+// Null tutarda para çekilmesinin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAmountIsNull() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, null));
+		
+		assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}	
+	
+// İkiden fazla ondalık basamak içeren para çekme işlemlerinin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAmountHasInvalidScale() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, new BigDecimal("500.125")));
+		
+		assertEquals("Geçersiz para tutarı!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Maksimum para tutarını aşan para çekme işlemlerinin engellendiğini doğrular.
+	@Test
+	void shouldThrowExceptionWhenWithdrawAmountExceedsLimit() {
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setBalance(new BigDecimal("1000.00"));
+
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.withdraw(1L, new BigDecimal("100000000000000000.00")));
+		
+		assertEquals("Geçersiz para tutarı!", ex.getMessage());
+		assertEquals(new BigDecimal("1000.00"), account.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+	
+	
 	
 	
 	
