@@ -158,6 +158,89 @@ public class AccountService {
 		return accountRepository.save(account);
 	}
 	
+// 	İki farklı banka hesabı arasında para transferi gerçekleştirir.
+	@Transactional  // İki hesabın güncellenmesini tek bir transaction içerisinde yönetir.
+	public void transfer(Long fromAccountId, Long toAccountId, BigDecimal amount) {
+		
+		// Hesap ID bilgilerinin geçerli olup olmadığını kontrol ediyoruz.
+		if(fromAccountId == null || toAccountId == null || fromAccountId <= 0 || toAccountId <= 0) {
+			throw new BusinessRuleException("Geçersiz hesap ID!");
+		}
+		
+		// Bir hesabın kendisine para göndermesini engelliyoruz.
+		if(fromAccountId.equals(toAccountId)) {
+			throw new BusinessRuleException("Aynı hesaba para transferi yapılamaz!");
+		}
+		
+	    // Gönderen hesabı ID üzerinden buluyoruz.
+		Account senderAccount = getAccountById(fromAccountId);
+		
+	    // Alıcı hesabı ID üzerinden buluyoruz.
+		Account receiverAccount = getAccountById(toAccountId);
+		
+		// Gönderen hesabın aktif olup olmadığını kontrol ediyoruz.
+		if(senderAccount.getStatus() != AccountStatus.ACTIVE) {
+			throw new BusinessRuleException("Gönderen hesap aktif olmalıdır!");
+		}
+		
+		// Alıcı hesabın aktif olup olmadığını kontrol ediyoruz.
+		if(receiverAccount.getStatus() != AccountStatus.ACTIVE) {
+			throw new BusinessRuleException("Alıcı hesap aktif olmalıdır!");
+		}
+		
+	    // Ortak tutar doğrulama metodunu çağırıyoruz.(Üstte)
+		validateAmount(amount);	
+
+		// Farklı para birimlerine sahip hesaplar arasında transferi engelliyoruz.
+		if(!senderAccount.getCurrency().equals(receiverAccount.getCurrency())) {
+			throw new BusinessRuleException("Farklı para birimleri arasında transfer yapılamaz!");
+		}
+		
+		// Gönderen hesabın transfer için yeterli bakiyeye sahip olduğunu kontrol eder.
+		if(senderAccount.getBalance().compareTo(amount) < 0) {
+		    throw new BusinessRuleException("Yetersiz bakiye!");
+		}
+		
+		// Gönderen hesabın yeni bakiyesini hesaplıyoruz.
+		BigDecimal senderNewBalance = senderAccount.getBalance().subtract(amount);
+		
+		// Alıcı hesabın yeni bakiyesini hesaplıyoruz.
+		BigDecimal receiverNewBalance = receiverAccount.getBalance().add(amount);
+		
+		// Alıcı hesabın yeni bakiyesinin veritabanı sınırını aşmasını engeller.
+		if(receiverNewBalance.compareTo(new BigDecimal("99999999999999999.99")) > 0) {
+		    throw new BusinessRuleException("Alıcı hesap bakiye sınırı aşılamaz!");
+		}
+		
+		// Her iki hesabın bakiyesini güncelliyoruz.
+		senderAccount.setBalance(senderNewBalance);
+		receiverAccount.setBalance(receiverNewBalance);
+		
+		// Güncellenen hesapları veritabanına kaydediyoruz.
+		accountRepository.save(senderAccount);
+		accountRepository.save(receiverAccount);
+		
+	}
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
 	
 	
 

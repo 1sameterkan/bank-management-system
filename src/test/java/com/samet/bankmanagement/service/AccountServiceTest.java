@@ -634,6 +634,554 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository, never()).save(any(Account.class));
 	}
 	
+// İki aktif hesap arasında başarılı para transferi yapıldığını doğrular.
+	@Test
+	void shouldTransferSuccessfully() {
+		
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));
+		
+		accountService.transfer(1L, 2L, new BigDecimal("1000.00"));	//Transfer metodumuz void olduğu için doğrudan çağırıyoruz:
+		
+		assertEquals(new BigDecimal("4000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("3000.00"), receiverAccount.getBalance());
+		
+		assertEquals(AccountStatus.ACTIVE, senderAccount.getStatus());
+		assertEquals(AccountStatus.ACTIVE, receiverAccount.getStatus());
+		
+		// Toplam para miktarının korunduğunu doğruluyoruz.
+		assertEquals(new BigDecimal("7000.00"), senderAccount.getBalance().add(receiverAccount.getBalance()));
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		
+		verify(accountRepository).save(senderAccount);	
+		verify(accountRepository).save(receiverAccount);
+	}
+
+// Aynı hesaba transfer yapılamayacığını doğrular.
+	@Test
+	void shouldThrowExceptionWhenTransferringToSameAccount() {
+		
+		Long accountId = 1L;
+		BigDecimal amount = new BigDecimal("1000.00");
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(accountId, accountId, amount));
+		
+		assertEquals("Aynı hesaba para transferi yapılamaz!", ex.getMessage());
+		
+		verifyNoInteractions(accountRepository);	
+	}
+
+// Gönderen hesap null olursa
+	@Test
+	void shouldThrowExceptionWhenSenderAccountIdIsNull() {
+
+		Long senderAccountId = null;
+		Long receiverAccountId = 2L;
+		BigDecimal amount = new BigDecimal("200.00");
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(senderAccountId, receiverAccountId, amount));
+		
+		assertEquals("Geçersiz hesap ID!", ex.getMessage());
+		
+		verifyNoInteractions(accountRepository);
+	}
+	
+// Null alıcı ID
+	@Test
+	void shouldThrowExceptionWhenReceiverAccountIdIsNull() {
+		
+		Long senderAccountId = 1L;
+		Long receiverAccountId = null;
+		BigDecimal amount = new BigDecimal("200.00");
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(senderAccountId, receiverAccountId, amount));
+		
+		assertEquals("Geçersiz hesap ID!", ex.getMessage());
+		
+		verifyNoInteractions(accountRepository);
+	}
+
+// Geçersiz gönderen ID	
+	@Test
+	void shouldThrowExceptionWhenSenderAccountIdIsInvalid() {
+
+		Long senderAccountId = -1L;
+		Long receiverAccountId = 2L;
+		BigDecimal amount = new BigDecimal("200.00");
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(senderAccountId, receiverAccountId, amount));
+		
+		assertEquals("Geçersiz hesap ID!", ex.getMessage());
+		
+		verifyNoInteractions(accountRepository);
+	}
+
+// Geçersiz alıcı ID
+	@Test
+	void shouldThrowExceptionWhenReceiverAccountIdIsInvalid() {
+
+		Long senderAccountId = 1L;
+		Long receiverAccountId = 0L;
+		BigDecimal amount = new BigDecimal("200.00");
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(senderAccountId, receiverAccountId, amount));
+		
+		assertEquals("Geçersiz hesap ID!", ex.getMessage());
+		
+		verifyNoInteractions(accountRepository);
+	}
+	
+// Gönderen hesabın bulunamaması
+	@Test
+	void shouldThrowExceptionWhenSenderAccountNotFound() {
+		
+		Long senderAccountId = 1L;
+		Long receiverAccountId = 2L;
+		BigDecimal amount = new BigDecimal("200.00");
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.empty());
+		
+		ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> accountService.transfer(senderAccountId, receiverAccountId, amount));
+		
+		assertEquals("Hesap bulunamadı!", ex.getMessage());
+		
+		verify(accountRepository).findById(senderAccountId);	// Gönderen hesap sorgusu
+		verify(accountRepository, never()).findById(receiverAccountId);	  // Alıcı hesaba sorgu yapılmamış olması lazım.
+		verify(accountRepository, never()).save(any(Account.class));	// Hiçbir hesap kaydedilmedi
+	}
+	
+// Alıcı hesabın bulunamaması
+	@Test
+	void shouldThrowExceptionWhenReceiverAccountNotFound() {
+
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		
+		Long receiverAccountId = 2L;
+		BigDecimal amount = new BigDecimal("200.00");
+		
+		// 1 ID'li hesap Repository üzerinden sorgulanırsa, daha önce oluşturduğum senderAccount nesnesini Optional içerisinde döndür.
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));	// Gönderen hesabın bulunduğunu simüle ediyoruz.
+		
+		// Alıcı hesap ID'si Repository üzerinden sorgulanırsa, hesabın bulunamadığını belirtmek için boş bir Optional döndür.
+		when(accountRepository.findById(receiverAccountId)).thenReturn(Optional.empty());	// Alıcı hesabın bulunamadığını simüle ediyoruz.
+		
+		ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> accountService.transfer(1L, receiverAccountId, amount));
+		
+		assertEquals("Hesap bulunamadı!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(receiverAccountId);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Gönderen hesap kapalı olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenSenderAccountIsClosed() {
+
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.CLOSED);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("1000.00")));
+		
+		assertEquals("Gönderen hesap aktif olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+
+// Alıcı hesap kapalı olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenReceiverAccountIsClosed() {
+		
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.CLOSED);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("1000.00")));
+		
+		assertEquals("Alıcı hesap aktif olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));	
+	}
+	
+// Gönderen hesap bloke olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenSenderAccountIsBlocked() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.BLOCKED);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("1000.00")));
+		
+		assertEquals("Gönderen hesap aktif olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}	
+	
+// Alıcı hesap bloke olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenReceiverAccountIsBlocked() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.BLOCKED);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("1000.00")));
+		
+		assertEquals("Alıcı hesap aktif olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}	
+	
+// Hesapların para birimleri farklı olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenCurrenciesAreDifferent() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("USD");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("1000.00")));
+		
+		assertEquals("Farklı para birimleri arasında transfer yapılamaz!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Gönderen hesabın bakiyesi yetersiz olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenSenderBalanceIsInsufficient() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("7000.00")));
+		
+		assertEquals("Yetersiz bakiye!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Transfer tutarı null olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenAmountIsNull() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, null));
+		
+		assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Transfer tutarı sıfır olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenAmountIsZero() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, BigDecimal.ZERO));
+		
+		assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Transfer tutarı negatif olduğunda transfer metodu exception fırlatmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenAmountIsNegative() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("-1000.00")));
+		
+		assertEquals("Tutar sıfırdan büyük olmalıdır!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Transfer tutarı ikiden fazla ondalık basamak içerdiğinde exception fırlatılmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenAmountScaleExceedsTwo() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("1000.100000")));
+		
+		assertEquals("Geçersiz para tutarı!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Transfer tutarı maksimum sınırı aştığında exception fırlatılmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenAmountExceedsMaximumLimit() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("100000000000000000.00")));
+		
+		assertEquals("Geçersiz para tutarı!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("2000.00"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Transfer sonucunda alıcı hesabın bakiyesi maksimum sınırı aşarsa exception fırlatılmalıdır.
+	@Test
+	void transfer_ShouldThrowException_WhenReceiverBalanceExceedsMaximumLimit() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("99999999999999999.99"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> accountService.transfer(1L, 2L, new BigDecimal("0.01")));
+		
+		assertEquals("Alıcı hesap bakiye sınırı aşılamaz!", ex.getMessage());
+		assertEquals(new BigDecimal("5000.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("99999999999999999.99"), receiverAccount.getBalance());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository, never()).save(any(Account.class));
+	}
+	
+// Gönderen hesabın tüm bakiyesi transfer edildiğinde işlem başarılı olmalıdır.
+	@Test
+	void transfer_ShouldSucceed_WhenAmountEqualsSenderBalance() {
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));		
+		
+		// Transfer yapılmadan önceki toplam para miktarı
+		BigDecimal totalBefore = senderAccount.getBalance().add(receiverAccount.getBalance());
+		
+		accountService.transfer(1L, 2L, new BigDecimal("5000.00"));
+		
+		// Transfer yapıldıktan sonra toplam para miktarı
+		BigDecimal totalAfter = senderAccount.getBalance().add(receiverAccount.getBalance());
+		
+		// Toplam para miktarının değişmediğini doğruluyoruz.
+		assertEquals(0, totalBefore.compareTo(totalAfter));	 // compareTo metodu totalBefor ile totalAfter eşitse "0" döndürür.
+		
+		assertEquals(new BigDecimal("0.00"), senderAccount.getBalance());
+		assertEquals(new BigDecimal("7000.00"), receiverAccount.getBalance());
+		assertEquals(AccountStatus.ACTIVE, senderAccount.getStatus());
+		assertEquals(AccountStatus.ACTIVE, receiverAccount.getStatus());
+		
+		verify(accountRepository).findById(1L);
+		verify(accountRepository).findById(2L);
+		verify(accountRepository).save(senderAccount);
+		verify(accountRepository).save(receiverAccount);
+	}
 	
 	
 	
@@ -645,5 +1193,18 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 	
 	
 	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+
 	
 }

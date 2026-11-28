@@ -2,6 +2,7 @@ package com.samet.bankmanagement.controller;
 
 import java.util.List;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.samet.bankmanagement.dto.AccountResponse;
 import com.samet.bankmanagement.dto.CreateAccountRequest;
+import com.samet.bankmanagement.dto.TransferRequest;
 import com.samet.bankmanagement.dto.AmountRequest;
 import com.samet.bankmanagement.entity.Account;
 import com.samet.bankmanagement.service.AccountService;
@@ -50,7 +52,8 @@ return --> Oluşturulan hesabı HTTP yanıtı olarak döndürür.
 	// Yeni yöntem: CreateAccountRequest DTO kullanarak yalnızca
 	// izin verdiğimiz alanları (currency) kullanıcıdan alıyoruz.
 	// Böylece hassas alanların kontrolü tamamen backend'de kalıyor.
-	
+
+// Hesap oluştururuz.
 	@PostMapping("/{customerId}")
 	public AccountResponse createAccount(@PathVariable Long customerId, @Valid @RequestBody CreateAccountRequest createAccountRequest) {
 		// Yeni bir Account nesnesi oluşturur.
@@ -116,7 +119,18 @@ return --> Oluşturulan hesabı HTTP yanıtı olarak döndürür.
 		return new AccountResponse(updateAccount);
 	}
 	
-	
+// İki farklı banka hesabı arasında para transferi isteğini karşılar.
+	@PostMapping("/transfer")
+	public ResponseEntity<Void> transfer(@Valid @RequestBody TransferRequest request){
+// ResponseEntity, HTTP yanıtının durum kodunu, başlıklarını (headers) ve gövdesini (body) yönetmemizi sağlayan Spring sınıfı.
+
+	    // Transfer işlemini Service katmanına gönderiyoruz.
+		accountService.transfer(request.getFromAccountId(), request.getToAccountId(), request.getAmount());
+		
+	    // İşlem başarılıysa gövdesiz 204 No Content yanıtı döndürüyoruz.
+		return ResponseEntity.noContent().build();
+// transfer sonucunda herhangi bir hesap bilgisi döndürmüyoruz. İşlemin başarılı olduğunu HTTP durum koduyla bildiriyoruz.
+	}
 	
 	
 	
