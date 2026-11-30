@@ -32,6 +32,9 @@ public class AccountServiceTest {
 	@Mock
 	private CustomerRepository customerRepository;
 	
+	@Mock
+	private TransactionService transactionService;
+	
 	@InjectMocks	// Oluşturulan Mock nesnelerini test edeceğimiz Service sınıfına enjekte eder.
 	private AccountService accountService;
 
@@ -1182,29 +1185,5 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).save(senderAccount);
 		verify(accountRepository).save(receiverAccount);
 	}
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-
 	
 }

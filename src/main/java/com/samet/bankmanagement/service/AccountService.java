@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.samet.bankmanagement.entity.Account;
 import com.samet.bankmanagement.entity.AccountStatus;
 import com.samet.bankmanagement.entity.Customer;
+import com.samet.bankmanagement.entity.TransactionType;
 import com.samet.bankmanagement.exception.BusinessRuleException;
 import com.samet.bankmanagement.exception.ResourceNotFoundException;
 import com.samet.bankmanagement.repository.AccountRepository;
@@ -27,12 +28,14 @@ public class AccountService {
 
 	private final AccountRepository accountRepository; // Hesapları veritabanına kaydetmek ve sorgulamak için.
 	private final CustomerRepository customerRepository; // Hesap açılacak müşteriyi bulmak için.
+	private final TransactionService transactionService;	// Finansal işlemlerin geçmiş kayıtlarını oluşturmak için.
 	
 	// AccountRepository hesap işlemlerini, CustomerRepository ise hesap açılacak müşteriyi bulma işlemlerini yönetir.
 	// Spring, bu bağımlılıkları Constructor Injection ile otomatik olarak sağlar.
-	public AccountService(AccountRepository accountRepository, CustomerRepository customerRepository) {	// Constructor: Spring, AccountRepository nesnesini otomatik olarak bu sınıfa aktarır.
+	public AccountService(AccountRepository accountRepository, CustomerRepository customerRepository, TransactionService transactionService) {	// Constructor: Spring, AccountRepository nesnesini otomatik olarak bu sınıfa aktarır.
 		this.accountRepository = accountRepository;				   //  Buna Dependency Injection denir.
 		this.customerRepository = customerRepository;
+		this.transactionService = transactionService;
 	}
 	
 	private Customer findCustomerById(Long customerId) {
@@ -122,6 +125,8 @@ public class AccountService {
 		
 		validateAmount(amount);
 		
+		BigDecimal balanceBefore = account.getBalance();	// İşlem öncesindeki hesap bakiyesini saklar.
+		
 		BigDecimal newBalance = account.getBalance().add(amount);  // Yeni hesap bakiyesini hesaplar. --> Mevcut + Tutar = Yeni Bakiye
 		
 		if(newBalance.compareTo(new BigDecimal("99999999999999999.99")) > 0) {   // Yeni bakiyenin veritabanı sınırını aşmasını engeller.
@@ -130,7 +135,14 @@ public class AccountService {
 		
 		account.setBalance(newBalance);
 		
-		return accountRepository.save(account);
+		Account savedAccount = accountRepository.save(account);
+		
+		String referenceNumber = UUID.randomUUID().toString();	 // İşlem için benzersiz referans numarası oluşturur.
+		
+	    // Para yatırma işleminin geçmiş kaydını oluşturur.
+		transactionService.createTransaction(savedAccount, TransactionType.DEPOSIT, amount, balanceBefore, newBalance, referenceNumber);
+		
+		return savedAccount;
 	}
 
 // Aktif bir hesaptan geçerli tutarda para çekilmesini sağlar.
@@ -151,11 +163,20 @@ public class AccountService {
 			throw new BusinessRuleException("Yetersiz bakiye!");	// Bakiye = tutar --> 0 Döndürür.
 		}															// Bakiye < tutar --> -1 Döndürür.
 		
+	    // İşlem öncesindeki hesap bakiyesini saklıyoruz.
+		BigDecimal balanceBefore = account.getBalance();
+		
 		BigDecimal newBalance = account.getBalance().subtract(amount);   // Mevcut bakiyeden çekilecek tutarı çıkarıyoruz.
 		
 		account.setBalance(newBalance);
 		
-		return accountRepository.save(account);
+		Account savedAccount = accountRepository.save(account);
+		
+		String referenceNumber = UUID.randomUUID().toString();
+		
+		transactionService.createTransaction(savedAccount, TransactionType.WITHDRAW, amount, balanceBefore, newBalance, referenceNumber);
+		
+		return savedAccount;
 	}
 	
 // 	İki farklı banka hesabı arasında para transferi gerçekleştirir.
@@ -201,11 +222,13 @@ public class AccountService {
 		    throw new BusinessRuleException("Yetersiz bakiye!");
 		}
 		
-		// Gönderen hesabın yeni bakiyesini hesaplıyoruz.
-		BigDecimal senderNewBalance = senderAccount.getBalance().subtract(amount);
+	    // Her iki hesabın işlem öncesindeki bakiyelerini saklıyoruz.
+		BigDecimal senderBalanceBefore = senderAccount.getBalance();
+		BigDecimal receiverBalanceBefore = receiverAccount.getBalance();
 		
-		// Alıcı hesabın yeni bakiyesini hesaplıyoruz.
-		BigDecimal receiverNewBalance = receiverAccount.getBalance().add(amount);
+	    // Hesapların yeni bakiyelerini hesaplıyoruz.
+		BigDecimal senderNewBalance = senderBalanceBefore.subtract(amount);
+		BigDecimal receiverNewBalance = receiverBalanceBefore.add(amount);
 		
 		// Alıcı hesabın yeni bakiyesinin veritabanı sınırını aşmasını engeller.
 		if(receiverNewBalance.compareTo(new BigDecimal("99999999999999999.99")) > 0) {
@@ -216,10 +239,18 @@ public class AccountService {
 		senderAccount.setBalance(senderNewBalance);
 		receiverAccount.setBalance(receiverNewBalance);
 		
-		// Güncellenen hesapları veritabanına kaydediyoruz.
+	    // Güncellenen hesapları veritabanına kaydediyoruz.
 		accountRepository.save(senderAccount);
 		accountRepository.save(receiverAccount);
 		
+	    // Aynı transfere ait iki işlem kaydı için ortak referans numarası oluşturuyoruz.
+		String referenceNumber = UUID.randomUUID().toString();
+		
+	    // Gönderen hesabın işlem geçmişini oluşturuyoruz.
+		transactionService.createTransaction(senderAccount, TransactionType.TRANSFER_OUT, amount, senderBalanceBefore, senderNewBalance, referenceNumber);
+		
+	    // Alıcı hesabın işlem geçmişini oluşturuyoruz.
+		transactionService.createTransaction(receiverAccount, TransactionType.TRANSFER_IN, amount, receiverBalanceBefore, receiverNewBalance, referenceNumber);
 	}
 	
 	
