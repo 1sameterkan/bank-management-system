@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.samet.bankmanagement.dto.TransactionResponse;
@@ -32,6 +33,8 @@ public class TransactionService {
 	}
 
 // Gerçekleştirilen finansal işlemin geçmiş kaydını oluşturur.
+	// İşlem kaydının mevcut bir transaction kapsamında oluşturulmasını zorunlu kılar. Eğer yoksa hata fırlatır.
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void createTransaction(Account account, TransactionType type, BigDecimal amount, BigDecimal balanceBefore, BigDecimal balanceAfter, String referenceNumber) {
 		
 		Transaction transaction = new Transaction();
@@ -71,7 +74,9 @@ public class TransactionService {
 			 	*/
 	
 // Aynı referans numarasına sahip finansal işlem kayıtlarını getirir.
-	public List<TransactionResponse> getTransactionalsByReferenceNumber(String referenceNumber){
+	// İşlem geçmişinin sorgulanmasını ve DTO dönüşümünü okuma amaçlı tek bir transaction kapsamında gerçekleştirir.
+	@Transactional(readOnly = true)
+	public List<TransactionResponse> getTransactionsByReferenceNumber(String referenceNumber){
 		
 	    // Referans numarasına ait işlem kayıtlarını getirir.
 		List<Transaction> transactions = transactionRepository.findByReferenceNumber(referenceNumber);
@@ -84,14 +89,5 @@ public class TransactionService {
 	    // Transaction entity nesnelerini Response DTO nesnelerine dönüştürür.
 		return transactions.stream().map(TransactionResponse::new).toList();
 	}
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
+
 }

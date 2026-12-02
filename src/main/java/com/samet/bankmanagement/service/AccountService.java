@@ -26,6 +26,10 @@ Entity     --> Hesap verisini temsil eder
 @Service
 public class AccountService {
 
+	// Maksimum parasal değer
+	private static final BigDecimal MAX_AMOUNT = new BigDecimal("99999999999999999.99");
+	// static --> Nesneye değil, sınıfa aittir.
+	
 	private final AccountRepository accountRepository; // Hesapları veritabanına kaydetmek ve sorgulamak için.
 	private final CustomerRepository customerRepository; // Hesap açılacak müşteriyi bulmak için.
 	private final TransactionService transactionService;	// Finansal işlemlerin geçmiş kayıtlarını oluşturmak için.
@@ -47,7 +51,10 @@ public class AccountService {
 		return UUID.randomUUID().toString();
 	}
 	
+	// Müşteri sorgulama, hesap ilişkilendirme ve kaydetme işlemlerinin tek bir transaction kapsamında gerçekleşmesini sağlar.
+	@Transactional
 	public Account createAccount(Long customerId, Account account) {
+		
 		Customer customer = findCustomerById(customerId);	// Verilen ID'ye sahip müşteriyi buluyoruz. Bulamazsak işlem burada durur.
 		
 		account.setAccountNumber(generateAccountNumber()); // Hesap numarasını otomatik oluşturuyoruz.
@@ -72,6 +79,7 @@ public class AccountService {
 	}
 	
 	// Hesabı, bankacılık kurallarına uygun şekilde kapatır.
+	@Transactional
 	public Account closeAccount(Long id) {
 	    
 		// Hesabı ID üzerinden bulur.
@@ -107,7 +115,7 @@ public class AccountService {
 	    }
 
 	    // Ondalık basamak sayısını ve maksimum tutarı kontrol eder.
-	    if(amount.scale() > 2 ||amount.compareTo(new BigDecimal("99999999999999999.99")) > 0) {
+	    if(amount.scale() > 2 ||amount.compareTo(MAX_AMOUNT) > 0) {
 	        throw new BusinessRuleException("Geçersiz para tutarı!");
 	    }
 	}
@@ -129,7 +137,7 @@ public class AccountService {
 		
 		BigDecimal newBalance = account.getBalance().add(amount);  // Yeni hesap bakiyesini hesaplar. --> Mevcut + Tutar = Yeni Bakiye
 		
-		if(newBalance.compareTo(new BigDecimal("99999999999999999.99")) > 0) {   // Yeni bakiyenin veritabanı sınırını aşmasını engeller.
+		if(newBalance.compareTo(MAX_AMOUNT) > 0) {   // Yeni bakiyenin veritabanı sınırını aşmasını engeller.
 	        throw new BusinessRuleException("Hesap bakiye sınırı aşılamaz!"); 
 		}
 		
@@ -231,7 +239,7 @@ public class AccountService {
 		BigDecimal receiverNewBalance = receiverBalanceBefore.add(amount);
 		
 		// Alıcı hesabın yeni bakiyesinin veritabanı sınırını aşmasını engeller.
-		if(receiverNewBalance.compareTo(new BigDecimal("99999999999999999.99")) > 0) {
+		if(receiverNewBalance.compareTo(MAX_AMOUNT) > 0) {
 		    throw new BusinessRuleException("Alıcı hesap bakiye sınırı aşılamaz!");
 		}
 		

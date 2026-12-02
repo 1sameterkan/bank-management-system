@@ -1,6 +1,7 @@
 package com.samet.bankmanagement.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
@@ -11,6 +12,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -18,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.samet.bankmanagement.entity.Account;
 import com.samet.bankmanagement.entity.AccountStatus;
 import com.samet.bankmanagement.entity.Customer;
+import com.samet.bankmanagement.entity.TransactionType;
 import com.samet.bankmanagement.exception.BusinessRuleException;
 import com.samet.bankmanagement.exception.ResourceNotFoundException;
 import com.samet.bankmanagement.repository.AccountRepository;
@@ -268,6 +271,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(999L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 
 // Kapalı bir hesaba para yatırılmasının engellendiğini doğrular.
@@ -287,7 +293,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals(BigDecimal.ZERO, account.getBalance());
 		
 		verify(accountRepository, never()).save(any(Account.class));
-	}
+		
+		// Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);	}
 	
 // Bloke edilmiş bir hesaba para yatırılmasının engellendiğini doğrular.
 	@Test
@@ -306,6 +314,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
 	    
 	    verify(accountRepository, never()).save(any(Account.class));
+	    
+	    // Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Negatif tutarda para yatırılmasının engellendiğini doğrular.
@@ -324,6 +335,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
 	    
 	    verify(accountRepository, never()).save(any(Account.class));
+	    
+	    // Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 
 // Sıfır tutarda para yatırılmasının engellendiğini doğrular.
@@ -343,6 +357,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals(new BigDecimal("1000.00"), account.getBalance());
 		
 		verify(accountRepository, never()).save(any(Account.class));	
+		
+		// Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 																		   // .class sınıfın tür bilgisini verir, new ise o sınıftan yeni bir nesne oluşturur.
 // Null tutarda para yatırılmasının engellendiğini doğrular.
@@ -361,6 +378,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
 	    
 	    verify(accountRepository, never()).save(any(Account.class));	// // Account.class: Account sınıfının tür bilgisini Mockito'ya iletir.
+	    
+	    // Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // İkiden fazla ondalık basamak içeren tutarların reddedildiğini doğrular.
@@ -379,6 +399,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals(new BigDecimal("1000.00"), account.getBalance());
 		
 		verify(accountRepository, never()).save(any(Account.class));	
+		
+		// Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Maksimum para tutarını aşan işlemlerin reddedildiğini doğrular.
@@ -399,6 +422,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 	    assertEquals(new BigDecimal("1000.00"), account.getBalance());
 
 	    verify(accountRepository, never()).save(any(Account.class));
+	    
+	    // Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Para yatırma sonucunda maksimum hesap bakiyesinin aşılmasını engeller.
@@ -419,6 +445,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 	    assertEquals(new BigDecimal("99999999999999999.99"), account.getBalance());
 
 	    verify(accountRepository, never()).save(any(Account.class));
+	    
+	    // Başarısız işlemde TransactionService'in çağrılmadığını doğrular.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Aktif bir hesaptan başarılı şekilde para çekildiğini doğrular.
@@ -458,6 +487,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals(new BigDecimal("1000.00"), account.getBalance());
 		
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Hesaptaki paranın tamamının başarıyla çekilebildiğini doğrular.
@@ -497,6 +529,10 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(999L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
+	    
 // when() davranışı hazırlar 
 // verify() gerçekleşen davranışı doğrular.
 	}
@@ -520,6 +556,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(1L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Bloke edilmiş bir hesaptan para çekilmesinin engellendiğini doğrular.
@@ -540,6 +579,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(1L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}	
 	
 // Negatif tutarda para çekilmesinin engellendiğini doğrular.
@@ -559,6 +601,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(1L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}	
 	
 // Sıfır tutarda para çekilmesinin engellendiğini doğrular.
@@ -578,6 +623,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(1L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}	
 	
 // Null tutarda para çekilmesinin engellendiğini doğrular.
@@ -597,6 +645,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(1L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}	
 	
 // İkiden fazla ondalık basamak içeren para çekme işlemlerinin engellendiğini doğrular.
@@ -616,6 +667,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(1L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Maksimum para tutarını aşan para çekme işlemlerinin engellendiğini doğrular.
@@ -635,6 +689,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		verify(accountRepository).findById(1L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız para çekme işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // İki aktif hesap arasında başarılı para transferi yapıldığını doğrular.
@@ -685,7 +742,10 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		
 		assertEquals("Aynı hesaba para transferi yapılamaz!", ex.getMessage());
 		
-		verifyNoInteractions(accountRepository);	
+		verifyNoInteractions(accountRepository);
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 
 // Gönderen hesap null olursa
@@ -701,6 +761,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals("Geçersiz hesap ID!", ex.getMessage());
 		
 		verifyNoInteractions(accountRepository);
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Null alıcı ID
@@ -716,6 +779,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals("Geçersiz hesap ID!", ex.getMessage());
 		
 		verifyNoInteractions(accountRepository);
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 
 // Geçersiz gönderen ID	
@@ -731,6 +797,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals("Geçersiz hesap ID!", ex.getMessage());
 		
 		verifyNoInteractions(accountRepository);
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 
 // Geçersiz alıcı ID
@@ -746,6 +815,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		assertEquals("Geçersiz hesap ID!", ex.getMessage());
 		
 		verifyNoInteractions(accountRepository);
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Gönderen hesabın bulunamaması
@@ -765,6 +837,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(senderAccountId);	// Gönderen hesap sorgusu
 		verify(accountRepository, never()).findById(receiverAccountId);	  // Alıcı hesaba sorgu yapılmamış olması lazım.
 		verify(accountRepository, never()).save(any(Account.class));	// Hiçbir hesap kaydedilmedi
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Alıcı hesabın bulunamaması
@@ -794,6 +869,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(receiverAccountId);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Gönderen hesap kapalı olduğunda transfer metodu exception fırlatmalıdır.
@@ -824,6 +902,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 
 // Alıcı hesap kapalı olduğunda transfer metodu exception fırlatmalıdır.
@@ -854,6 +935,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));	
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Gönderen hesap bloke olduğunda transfer metodu exception fırlatmalıdır.
@@ -883,6 +967,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}	
 	
 // Alıcı hesap bloke olduğunda transfer metodu exception fırlatmalıdır.
@@ -912,6 +999,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}	
 	
 // Hesapların para birimleri farklı olduğunda transfer metodu exception fırlatmalıdır.
@@ -941,6 +1031,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Gönderen hesabın bakiyesi yetersiz olduğunda transfer metodu exception fırlatmalıdır.
@@ -970,6 +1063,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Transfer tutarı null olduğunda transfer metodu exception fırlatmalıdır.
@@ -999,6 +1095,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Transfer tutarı sıfır olduğunda transfer metodu exception fırlatmalıdır.
@@ -1028,6 +1127,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Transfer tutarı negatif olduğunda transfer metodu exception fırlatmalıdır.
@@ -1057,6 +1159,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Transfer tutarı ikiden fazla ondalık basamak içerdiğinde exception fırlatılmalıdır.
@@ -1086,6 +1191,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Transfer tutarı maksimum sınırı aştığında exception fırlatılmalıdır.
@@ -1115,6 +1223,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+		
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Transfer sonucunda alıcı hesabın bakiyesi maksimum sınırı aşarsa exception fırlatılmalıdır.
@@ -1144,6 +1255,9 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).findById(1L);
 		verify(accountRepository).findById(2L);
 		verify(accountRepository, never()).save(any(Account.class));
+
+		// Başarısız transfer işleminde TransactionService çağrılmamalıdır.
+	    verifyNoInteractions(transactionService);
 	}
 	
 // Gönderen hesabın tüm bakiyesi transfer edildiğinde işlem başarılı olmalıdır.
@@ -1185,5 +1299,163 @@ any(Account.class): Herhangi bir Account nesnesini temsil eder.
 		verify(accountRepository).save(senderAccount);
 		verify(accountRepository).save(receiverAccount);
 	}
+	
+// Başarılı para yatırma işleminde doğru işlem kaydının oluşturulmasını doğrular.
+	@Test
+	void deposit_ShouldCreateTransactionSuccessfully() {
+		
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setCurrency("TRY");
+		account.setBalance(new BigDecimal("5000.00"));
+		
+		BigDecimal amount = new BigDecimal("1500.00");
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		when(accountRepository.save(account)).thenReturn(account);
+		
+		accountService.deposit(1L, amount);
+		
+	    // TransactionService metodunun doğru parametrelerle çağrıldığını doğruluyoruz.
+		verify(transactionService).createTransaction(eq(account), eq(TransactionType.DEPOSIT), eq(amount), 
+			eq(new BigDecimal("5000.00")), eq(new BigDecimal("6500.00")), anyString()
+		);
+		// eq() --> Mockito'ya gönderilen parametrenin belirlediğimiz değere eşit olması gerektiğini söyler.
+		// anyString() --> Null olmayan herhangi bir String değerini kabul eden Mockito argument matcher metodudur.
+	}
+	
+// Başarılı para çekme işleminde doğru işlem kaydının oluşturulmasını doğrular.
+	@Test
+	void withdraw_ShouldCreateTransactionSuccessfully() {
+		
+		Account account = new Account();
+		account.setId(1L);
+		account.setStatus(AccountStatus.ACTIVE);
+		account.setCurrency("TRY");
+		account.setBalance(new BigDecimal("5000.00"));
+		
+		BigDecimal amount = new BigDecimal("1500.00");
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+		when(accountRepository.save(account)).thenReturn(account);
+		
+		accountService.withdraw(1L, amount);
+		
+	    // TransactionService metodunun doğru parametrelerle çağrıldığını doğruluyoruz.
+		verify(transactionService).createTransaction(eq(account), eq(TransactionType.WITHDRAW), eq(amount), 
+			eq(new BigDecimal("5000.00")), eq(new BigDecimal("3500.00")), anyString()
+		);
+		
+	}
+	
+// Başarılı para transferinde gönderen ve alıcı için doğru işlem kayıtlarının oluşturulmasını doğrular.
+	@Test
+	void transfer_ShouldCreateTransactionsSuccessfully() {
+		
+		Account senderAccount = new Account();
+		senderAccount.setId(1L);
+		senderAccount.setStatus(AccountStatus.ACTIVE);
+		senderAccount.setCurrency("TRY");
+		senderAccount.setBalance(new BigDecimal("5000.00"));
+		
+		Account receiverAccount = new Account();
+		receiverAccount.setId(2L);
+		receiverAccount.setStatus(AccountStatus.ACTIVE);
+		receiverAccount.setCurrency("TRY");
+		receiverAccount.setBalance(new BigDecimal("2000.00"));
+		
+		BigDecimal amount = new BigDecimal("1000.00");
+		
+		when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+		when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));
+		
+		accountService.transfer(senderAccount.getId(), receiverAccount.getId(), amount);
+		
+		// Gönderen hesabın işlem kaydını doğruluyoruz.
+		verify(transactionService).createTransaction(eq(senderAccount), eq(TransactionType.TRANSFER_OUT), eq(amount), 
+			eq(new BigDecimal("5000.00")), eq(new BigDecimal("4000.00")), anyString()
+		);
+
+		// Alıcı hesabın işlem kaydını doğruluyoruz.		
+		verify(transactionService).createTransaction(eq(receiverAccount), eq(TransactionType.TRANSFER_IN), eq(amount), 
+			eq(new BigDecimal("2000.00")), eq(new BigDecimal("3000.00")), anyString()
+		);
+		
+	    // Üsttekilerden başka bir işlem kaydı çağrısı yapılmadığını doğruluyoruz.
+		verifyNoMoreInteractions(transactionService);
+	}
+	
+// Aynı para transferine ait işlem kayıtlarının ortak referans numarası taşıdığını doğrular.
+	@Test
+	void transfer_ShouldCreateTransactionsWithSameReferenceNumber() {
+		 
+		Account senderAccount = new Account();
+	    senderAccount.setId(1L);
+	    senderAccount.setStatus(AccountStatus.ACTIVE);
+	    senderAccount.setCurrency("TRY");
+	    senderAccount.setBalance(new BigDecimal("5000.00"));
+
+	    Account receiverAccount = new Account();
+	    receiverAccount.setId(2L);
+	    receiverAccount.setStatus(AccountStatus.ACTIVE);
+	    receiverAccount.setCurrency("TRY");
+	    receiverAccount.setBalance(new BigDecimal("2000.00"));
+	    
+	    BigDecimal amount = new BigDecimal("1000.00");
+	    
+	    when(accountRepository.findById(1L)).thenReturn(Optional.of(senderAccount));
+	    when(accountRepository.findById(2L)).thenReturn(Optional.of(receiverAccount));
+	    
+	    accountService.transfer(1L, 2L, amount);
+	    
+	    // Referans numaralarını yakalamak için captor oluşturuyoruz.
+	    ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+	    // ArgumentCaptor --> Gönderilen gerçek parametreyi yakalamamızı ve sonradan incelememizi sağlar.
+	    
+	    // İki işlem kaydına gönderilen referans numaralarını yakalıyoruz.
+	    verify(transactionService, times(2)).createTransaction(any(Account.class), any(TransactionType.class), any(BigDecimal.class),
+	    	any(BigDecimal.class), any(BigDecimal.class), captor.capture()
+	    );
+	    // times(2) --> Belirttiğimiz parametrelerle eşleşen metodun tam olarak iki kez çağrıldığını doğrular.
+	    // captur.capture() --> createTransaction() metodunun son parametresine gönderilen referans numarasını yakalar.
+	    // diğer parametrelerde any() kullandık çünkü önceki testimizde hesapları, işlem türlerini, tutarları ve bakiye bilgilerini zaten doğruladık
+	    
+	    // Yakalanan referans numaralarını liste olarak alıyoruz
+	    List<String> referenceNumbers = captor.getAllValues();
+	    // getAllValues() --> Yakalanan bütün referans numaralarını liste olarak döndürür.
+	    
+	    // Referans numarasının null veya boş olmadığını doğruluyoruz.
+	    assertNotNull(referenceNumbers.get(0));
+	    assertFalse(referenceNumbers.get(0).isBlank());
+	    
+	    // İki işlem kaydının aynı referans numarasına sahip olduğunu doğruluyoruz.
+	    assertEquals(referenceNumbers.get(0), referenceNumbers.get(1));
+	}
+	
+	
+	
+	
+	
+	
+	
+	
+
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
 	
 }

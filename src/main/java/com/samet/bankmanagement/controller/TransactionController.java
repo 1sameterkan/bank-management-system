@@ -32,7 +32,7 @@ public class TransactionController {
 // Aynı referans numarasına sahip finansal işlem kayıtlarını getirir.
 	@GetMapping("/reference/{referenceNumber}")
 	public List<TransactionResponse> getTransactionsByReferenceNumber(@PathVariable String referenceNumber){
-		return transactionService.getTransactionalsByReferenceNumber(referenceNumber);
+		return transactionService.getTransactionsByReferenceNumber(referenceNumber);
 	}
 	
 }
