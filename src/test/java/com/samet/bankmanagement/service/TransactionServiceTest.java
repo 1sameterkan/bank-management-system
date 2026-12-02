@@ -376,19 +376,4 @@ public class TransactionServiceTest {
 		
 		verifyNoInteractions(accountRepository);
 	}
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
 }
